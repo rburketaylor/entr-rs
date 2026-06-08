@@ -1,58 +1,107 @@
-Event Notify Test Runner
-========================
+# entr-rs
 
-A utility for running arbitrary commands when files change. Uses kqueue(2) or
-inotify(7) to avoid polling.  `entr` was written to facilitate rapid feedback
-on the command line.
+A Rust implementation of [entr](https://eradman.com/entrproject/), the Event Notify Test Runner.
 
-Source Installation - BSD, Mac OS, and Linux
---------------------------------------------
+## Overview
 
-    ./configure
-    make test
-    make install
+`entr` runs an arbitrary command whenever files change on disk. It uses kernel-level file system notifications (inotify on Linux, kqueue on macOS/BSD) for instant response without polling.
 
-To see available build options run `./configure -h`
+## Installation
 
-Docker and WSL
---------------
+```bash
+cargo install entr-rs
+```
 
-Incomplete inotify support on _Windows Subsystem for Linux_ and _Docker for Mac_
-may cause `entr` to respond incorrectly. Setting the environment variable
-`ENTR_INOTIFY_WORKAROUND` enables `entr` to operate in these environments.
+Or build from source:
 
-Platform Features
------------------
+```bash
+git clone https://github.com/user/entr-rs.git
+cd entr-rs
+cargo build --release
+```
 
-On Mac OS and Linux, symlinks are not followed unless the environment variable
-`ENTR_FOLLOW_SYMLINK` is set.
+## Usage
 
-Man Page Examples
------------------
+```bash
+# Run tests when any .rs file changes
+find src/ -name '*.rs' | entr cargo test
 
-Rebuild a project if source files change, limiting output to the first 20 lines:
+# Rebuild when source files change
+ls *.js | entr node app.js
 
-    $ find src/ | entr -s 'make | head -n 20'
+# Run a command with the changed file
+echo file.txt | entr cat /_
 
-Launch and auto-reload a node.js server:
+# Shell mode
+echo *.py | entr -s 'python "$0"'
 
-    $ ls *.js | entr -r node app.js
+# Restart mode (kill and restart on change)
+ls *.go | entr -r go run .
+```
 
-Clear the screen and run a query after the SQL script is updated:
+## Options
 
-    $ echo my.sql | entr -cp psql -f /_
+| Flag | Description |
+|------|-------------|
+| `-a` | Do not consolidate events |
+| `-c` | Clear screen before execution (use `-cc` to also clear scrollback) |
+| `-d` | Track files added or removed from directories (use `-dd` to include hidden files) |
+| `-n` | Non-interactive mode (no TTY required) |
+| `-p` | Wait for first event before executing |
+| `-r` | Restart mode (kill and restart on change) |
+| `-s` | Evaluate using a shell (`$SHELL` or `/bin/sh`) |
+| `-x` | Format exit status using awk (use `-xx` to allow shell commands in awk) |
+| `-z` | Exit after the utility completes (oneshot mode) |
 
-Rebuild project if a source file is modified or added to the src/ directory:
+## Environment Variables
 
-    $ while sleep 0.1; do ls src/*.rb | entr -d make; done
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `ENTR_STATUS_SCRIPT` | Path to awk status filter script | `$HOME/.entr/status.awk` |
+| `ENTR_RESTART_SIGNAL` | Signal to terminate child in restart mode | `SIGTERM` |
+| `ENTR_FOLLOW_SYMLINK` | If set, follow symlinks | Not set |
+| `SHELL` | Shell to use with `-s` flag | `/bin/sh` |
+| `EV_TRACE` | Print file system event details to stderr | Not set |
 
-Auto-reload a web server, or terminate if the server exits
+## `/_` Substitution
 
-    $ ls * | entr -rz ./httpd
+The first occurrence of `/_` in the command arguments is replaced with the absolute path of the first file that triggered an event (the "leading edge").
 
-News
-----
+```bash
+# Run specific test when test file changes
+echo tests/*.rs | entr cargo test --test /_
+```
 
-Notification of new releases are provided by an
-[Atom feed](https://github.com/eradman/entr/releases.atom),
-and release history is covered in the [NEWS](NEWS) file.
+## Keyboard Commands
+
+In interactive mode (default):
+
+- **Space**: Trigger immediate execution
+- **q**: Quit
+
+## Exit Codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | Normal termination after receiving SIGINT |
+| 1 | No regular files provided as input, or an error occurred |
+| 2 | Files were added or removed from a watched directory (`-d` mode) |
+| 128+signum | Child process terminated by signal (when `-z` is used) |
+
+## Differences from C Implementation
+
+This Rust implementation aims for full compatibility with entr v5.8, with the following improvements:
+
+- **Cross-platform**: Uses the `notify` crate for file watching, eliminating platform-specific code
+- **Memory safety**: Rust's ownership system prevents memory-related bugs
+- **Better error handling**: Uses `Result<T, E>` instead of `err()`/`errx()`
+- **Modern build system**: Uses Cargo instead of platform-specific Makefiles
+
+## License
+
+ISC License
+
+## Credits
+
+- Original `entr` by Eric Radman
+- Rust implementation using [notify](https://crates.io/crates/notify), [signal-hook](https://crates.io/crates/signal-hook), and [crossterm](https://crates.io/crates/crossterm)
