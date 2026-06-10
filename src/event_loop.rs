@@ -128,14 +128,14 @@ impl EventLoop {
                 let watch_file = self.watch_list.find_by_path(&event.path);
 
                 if let Some(watch_file) = watch_file {
-                    if watch_file.is_dir {
-                        if compare_dir_contents(
+                    if watch_file.is_dir
+                        && compare_dir_contents(
                             &watch_file.path,
                             watch_file.file_count,
                             self.config.dirwatch,
-                        ) {
-                            self.dir_modified += 1;
-                        }
+                        )
+                    {
+                        self.dir_modified += 1;
                     }
                 }
 

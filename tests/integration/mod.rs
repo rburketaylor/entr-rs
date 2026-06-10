@@ -10,7 +10,11 @@ fn run_entr(input: &str, args: &[&str]) -> std::process::Output {
 }
 
 /// Helper to run entr with extra environment variables (for child process only)
-fn run_entr_with_env(input: &str, args: &[&str], env_vars: &[(&str, &str)]) -> std::process::Output {
+fn run_entr_with_env(
+    input: &str,
+    args: &[&str],
+    env_vars: &[(&str, &str)],
+) -> std::process::Output {
     // Create a pipe and write all input before spawning entr
     let mut pipe_fds = [-1i32; 2];
     unsafe {
@@ -35,8 +39,7 @@ fn run_entr_with_env(input: &str, args: &[&str], env_vars: &[(&str, &str)]) -> s
     for &(key, val) in env_vars {
         cmd.env(key, val);
     }
-    cmd.output()
-        .expect("Failed to run entr")
+    cmd.output().expect("Failed to run entr")
 }
 
 #[test]
@@ -180,7 +183,7 @@ fn test_postpone_mode() {
     // With -p, the command should NOT execute immediately
     // We test by using a short timeout and checking that nothing was output
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_entr"));
-    cmd.args(&["-p", "-n", "cat", "/_"]);
+    cmd.args(["-p", "-n", "cat", "/_"]);
 
     let mut child = cmd
         .stdin(std::process::Stdio::piped())

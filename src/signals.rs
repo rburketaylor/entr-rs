@@ -27,7 +27,7 @@ impl SignalHandler {
     pub fn new() -> Result<Self, EntrError> {
         let terminating = Arc::new(AtomicBool::new(false));
 
-        let signals = Signals::new(&[
+        let signals = Signals::new([
             signal_hook::consts::SIGINT,
             signal_hook::consts::SIGTERM,
             signal_hook::consts::SIGHUP,
@@ -70,11 +70,7 @@ impl SignalHandler {
 pub fn get_restart_signal() -> Result<i32, EntrError> {
     let sig = std::env::var("ENTR_RESTART_SIGNAL").unwrap_or_else(|_| "TERM".to_string());
 
-    let sig = if sig.starts_with("SIG") {
-        &sig[3..]
-    } else {
-        &sig
-    };
+    let sig = sig.strip_prefix("SIG").unwrap_or(&sig);
 
     match sig {
         "HUP" => Ok(libc::SIGHUP),

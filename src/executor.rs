@@ -101,10 +101,7 @@ impl Executor {
                     libc::setpgid(0, 0);
                     // Close stdin and redirect to /dev/null
                     libc::close(libc::STDIN_FILENO);
-                    libc::open(
-                        b"/dev/null\0".as_ptr() as *const libc::c_char,
-                        libc::O_RDONLY,
-                    );
+                    libc::open(c"/dev/null".as_ptr(), libc::O_RDONLY);
                     Ok(())
                 });
             }
