@@ -2,11 +2,11 @@
 name = "entr-rs"
 version = "0.1.0"
 edition = "2021"
-authors = ["entr-rs contributors"]
+authors = ["Burke Taylor <rburketaylor@users.noreply.github.com>"]
 description = "Event Notify Test Runner - Rust implementation of entr"
 license = "ISC"
 readme = "README.md"
-repository = "https://github.com/user/entr-rs"
+repository = "https://github.com/rburketaylor/entr-rs"
 keywords = ["file-watcher", "entr", "notify", "test-runner", "development"]
 categories = ["command-line-utilities", "development-tools", "filesystem"]
 

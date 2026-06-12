@@ -15,7 +15,7 @@ cargo install entr-rs
 Or build from source:
 
 ```bash
-git clone https://github.com/user/entr-rs.git
+git clone https://github.com/rburketaylor/entr-rs.git
 cd entr-rs
 cargo build --release
 ```
