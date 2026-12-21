@@ -21,8 +21,8 @@ pub enum EntrError {
         source: std::io::Error,
     },
 
-    #[error("cannot create kqueue: {0}")]
-    KqueueFailed(String),
+    #[error("cannot initialize file watcher: {0}")]
+    WatcherInitFailed(String),
 
     #[error("failed to register event: {0}")]
     EventRegistrationFailed(String),

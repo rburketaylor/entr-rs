@@ -1,4 +1,6 @@
+use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::io::AsRawFd;
 
 use crate::error::EntrError;
 
@@ -8,14 +10,30 @@ pub struct TerminalManager {
     raw_mode: bool,
     /// Whether we're in interactive mode
     interactive: bool,
+    /// Controlling terminal for keyboard input (interactive mode only)
+    tty: Option<File>,
 }
 
 impl TerminalManager {
     pub fn new(interactive: bool) -> Self {
+        let tty = if interactive {
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open("/dev/tty")
+                .ok()
+        } else {
+            None
+        };
         Self {
             raw_mode: false,
             interactive,
+            tty,
         }
+    }
+
+    fn tty_fd(&self) -> Option<i32> {
+        self.tty.as_ref().map(|f| f.as_raw_fd())
     }
 
     /// Enable raw mode for single-key input
@@ -26,9 +44,7 @@ impl TerminalManager {
 
         #[cfg(unix)]
         {
-            use std::os::unix::io::AsRawFd;
-            let stdin = io::stdin();
-            let fd = stdin.as_raw_fd();
+            let fd = self.tty_fd().ok_or(EntrError::TerminalAttributesFailed)?;
 
             unsafe {
                 let mut termios: libc::termios = std::mem::zeroed();
@@ -60,9 +76,13 @@ impl TerminalManager {
 
         #[cfg(unix)]
         {
-            use std::os::unix::io::AsRawFd;
-            let stdin = io::stdin();
-            let fd = stdin.as_raw_fd();
+            let fd = match self.tty_fd() {
+                Some(fd) => fd,
+                None => {
+                    self.raw_mode = false;
+                    return Ok(());
+                }
+            };
 
             unsafe {
                 let mut termios: libc::termios = std::mem::zeroed();
@@ -94,9 +114,10 @@ impl TerminalManager {
 
         #[cfg(unix)]
         {
-            use std::os::unix::io::AsRawFd;
-            let stdin = io::stdin();
-            let fd = stdin.as_raw_fd();
+            let fd = match self.tty_fd() {
+                Some(fd) => fd,
+                None => return Ok(None),
+            };
 
             unsafe {
                 // Set non-blocking

@@ -1,5 +1,7 @@
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::process::{Command, ExitStatus};
+use std::process::{Child, Command, ExitStatus};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -14,28 +16,30 @@ pub struct Executor {
     config: Config,
     child_pid: Option<u32>,
     child_status: Option<i32>,
-    terminating: bool,
+    in_terminate: bool,
     status_filter: Option<StatusFilter>,
     utility_name: String,
+    terminating: Arc<AtomicBool>,
 }
 
 impl Executor {
-    pub fn new(config: Config) -> Self {
+    pub fn new(config: Config, terminating: Arc<AtomicBool>) -> Result<Self, EntrError> {
         let utility_name = String::new();
         let status_filter = if config.status_filter > 0 {
-            StatusFilter::new(config.status_filter).ok()
+            Some(StatusFilter::new(config.status_filter)?)
         } else {
             None
         };
 
-        Self {
+        Ok(Self {
             config,
             child_pid: None,
             child_status: None,
-            terminating: false,
+            in_terminate: false,
             status_filter,
             utility_name,
-        }
+            terminating,
+        })
     }
 
     /// Set the utility name for status reporting
@@ -49,6 +53,8 @@ impl Executor {
         argv: &[String],
         leading_edge: &WatchFile,
     ) -> Result<(), EntrError> {
+        self.set_utility_name(basename(&argv[0]).to_string());
+
         // Terminate existing child in restart mode
         if self.config.restart {
             self.terminate_utility();
@@ -114,8 +120,13 @@ impl Executor {
         // Wait for child based on mode
         if self.config.oneshot && !self.config.restart {
             // Oneshot mode (non-restart): wait and exit
-            // Use wait() so child stdout/stderr are inherited, matching C behavior
-            let status = child.wait().map_err(EntrError::IoError)?;
+            let status = match self.wait_child(&mut child)? {
+                Some(status) => status,
+                None => {
+                    self.child_pid = None;
+                    return Ok(());
+                }
+            };
             self.child_pid = None; // already reaped, prevent double-wait in drop
             self.child_status = status.code();
             self.print_child_status(&status);
@@ -129,15 +140,47 @@ impl Executor {
             std::process::exit(code);
         } else if !self.config.restart {
             // Normal mode: wait and print status
-            // Use wait() so child stdout/stderr are inherited, matching C behavior
-            let status = child.wait().map_err(EntrError::IoError)?;
-            self.child_pid = None; // already reaped, prevent double-wait in drop
-            self.child_status = status.code();
-            self.print_child_status(&status);
+            match self.wait_child(&mut child)? {
+                Some(status) => {
+                    self.child_pid = None; // already reaped, prevent double-wait in drop
+                    self.child_status = status.code();
+                    self.print_child_status(&status);
+                }
+                None => {
+                    self.child_pid = None;
+                }
+            }
         }
         // In restart mode, child is managed by event loop
 
         Ok(())
+    }
+
+    /// Wait for child, polling so termination signals are honored promptly
+    fn wait_child(&mut self, child: &mut Child) -> Result<Option<ExitStatus>, EntrError> {
+        loop {
+            if let Some(status) = child.try_wait().map_err(EntrError::IoError)? {
+                return Ok(Some(status));
+            }
+            if self.terminating.load(Ordering::Relaxed) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Ok(None);
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Reap a terminated child in restart mode without blocking
+    pub fn reap_child(&mut self) {
+        if let Some(pid) = self.child_pid {
+            let mut status = 0;
+            let reaped = unsafe { libc::waitpid(pid as i32, &mut status, libc::WNOHANG) };
+            if reaped == pid as i32 {
+                self.child_pid = None;
+                self.child_status = Some(status);
+            }
+        }
     }
 
     /// Spawn command with retry for ETXTBSY
@@ -159,7 +202,7 @@ impl Executor {
 
     /// Terminate the running utility
     pub fn terminate_utility(&mut self) {
-        self.terminating = true;
+        self.in_terminate = true;
 
         if let Some(pid) = self.child_pid {
             unsafe {
@@ -175,7 +218,7 @@ impl Executor {
             self.child_pid = None;
         }
 
-        self.terminating = false;
+        self.in_terminate = false;
     }
 
     /// Print child exit status
@@ -201,7 +244,7 @@ impl Executor {
 
     /// Check if we're terminating
     pub fn is_terminating(&self) -> bool {
-        self.terminating
+        self.in_terminate
     }
 
     /// Clean up status filter

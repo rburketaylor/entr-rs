@@ -76,16 +76,19 @@ impl EventLoop {
                     return Ok(());
                 }
                 SignalAction::ChildExited => {
-                    // Handled by executor
+                    self.executor.reap_child();
                 }
                 SignalAction::None => {}
             }
 
-            // Set timeout based on state
-            let timeout = if self.reopen_only || self.collate_only {
-                Some(Duration::from_millis(1)) // Short timeout
+            // Poll with a bounded timeout so queued signals and keyboard input
+            // are noticed even when no file events arrive. The wait itself uses
+            // recv_timeout, so this does not spin.
+            let blocking = !(self.reopen_only || self.collate_only);
+            let timeout = if blocking {
+                Some(Duration::from_millis(20))
             } else {
-                None // Blocking
+                Some(Duration::from_millis(1))
             };
 
             // Toggle terminal to raw mode before waiting (matches C: tcsetattr to character_tty)
@@ -116,7 +119,7 @@ impl EventLoop {
 
             // Reset dir_modified on blocking (non-collate, non-reopen) iterations
             // Matches C: dir_modified = 0 in the else branch of the timeout check
-            if timeout.is_none() {
+            if blocking {
                 self.dir_modified = 0;
             }
 

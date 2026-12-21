@@ -1,3 +1,4 @@
+use signal_hook::flag;
 use signal_hook::iterator::Signals;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -34,6 +35,15 @@ impl SignalHandler {
             signal_hook::consts::SIGCHLD,
         ])
         .map_err(|e| EntrError::TerminalError(e.to_string()))?;
+
+        for sig in [
+            signal_hook::consts::SIGINT,
+            signal_hook::consts::SIGTERM,
+            signal_hook::consts::SIGHUP,
+        ] {
+            flag::register(sig, Arc::clone(&terminating))
+                .map_err(|e| EntrError::TerminalError(e.to_string()))?;
+        }
 
         Ok(Self {
             terminating,

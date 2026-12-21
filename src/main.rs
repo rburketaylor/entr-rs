@@ -18,7 +18,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() > 1 && args[1] == "-h" {
         print_usage(true);
-        process::exit(exit_codes::ERROR);
+        process::exit(exit_codes::SUCCESS);
     }
 
     // Check if we have any arguments
@@ -60,8 +60,8 @@ fn run() -> Result<(), EntrError> {
 
     // Initialize components
     let mut watcher = watcher::create_watcher()?;
-    let executor = executor::Executor::new(config.clone());
     let signal_handler = signals::SignalHandler::new()?;
+    let executor = executor::Executor::new(config.clone(), signal_handler.terminating_flag())?;
     let terminal_manager = terminal::TerminalManager::new(!config.noninteractive);
 
     // Register files with watcher
@@ -84,7 +84,7 @@ fn run() -> Result<(), EntrError> {
 
 fn print_usage(summary: bool) {
     eprintln!("release: {}", env!("CARGO_PKG_VERSION"));
-    eprintln!("usage: entr [-acdnprsxz] utility [argument [/_] ...] < filenames");
+    eprintln!("usage: entr [-acdhnprsxz] utility [argument [/_] ...] < filenames");
     if !summary {
         eprintln!("hint: use -h to display option summary");
         return;
@@ -94,6 +94,7 @@ fn print_usage(summary: bool) {
     println!("    -a  Do not consolidate events");
     println!("    -c  Clear screen before execution");
     println!("    -d  Track files added or removed from directories");
+    println!("    -h  Display this option summary");
     println!("    -n  Non-interactive mode");
     println!("    -p  Wait for first event");
     println!("    -r  Run as a background process, use signal to restart");

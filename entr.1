@@ -3,15 +3,16 @@
 entr \- Event Notify Test Runner
 .SH SYNOPSIS
 .B entr
-[\fB\-acdnprsz\fR]
+[\fB\-acdhnprsxz\fR]
 \fIutility\fR
 [\fIargument\fR [\fB/_\fR] ...]
 < \fIfilenames\fR
 .SH DESCRIPTION
 .B entr
 runs an arbitrary command whenever files change on disk.
-It uses kernel-level file system notifications (inotify on Linux, kqueue on macOS/BSD)
-for instant response without polling.
+It uses kernel-level file system notifications via the
+.BR notify (3)
+crate (inotify on Linux, FSEvents on macOS) for responsive change detection.
 .PP
 File paths are read from standard input, one per line.
 The remaining arguments specify the utility to run and its arguments.
@@ -32,6 +33,9 @@ Track parent directory of regular files provided as input.
 Detects new files added to directories.
 First use ignores hidden entries (names starting with '.').
 Second use (\fB\-dd\fR) recognizes all entries including hidden.
+.TP
+.B \-h
+Print the option summary and exit with status 0.
 .TP
 .B \-n
 Non-interactive mode.
@@ -62,10 +66,20 @@ Exit after the utility completes.
 With \fB\-r\fR, the utility restarts only in response to events.
 .SH SUBSTITUTION
 The first occurrence of the literal string \fB/_\fR in the utility's arguments
-is replaced with the absolute path of the first file that triggered an event
-(the "leading edge").
+is replaced with the path of the first file that triggered an event
+(the "leading edge"), exactly as that path was supplied to
+.BR entr .
 .PP
 With \fB\-s\fR, the leading edge is available as \fB$0\fR.
+.SH KEYBOARD COMMANDS
+In interactive mode (the default unless \fB\-n\fR is given), keys are read
+from the controlling terminal (\fI/dev/tty\fR):
+.TP
+.B Space
+Trigger immediate execution.
+.TP
+.B q
+Quit.
 .SH ENVIRONMENT
 .TP
 .B ENTR_STATUS_SCRIPT
@@ -89,7 +103,7 @@ If set, print file system event details to stderr.
 .SH EXIT STATUS
 .TP
 .B 0
-Normal termination after receiving SIGINT.
+Normal termination after receiving SIGINT, or after \fB\-h\fR.
 .TP
 .B 1
 No regular files provided as input, or an error occurred.
@@ -140,8 +154,7 @@ ls -d src/ | entr -d make
 .fi
 .RE
 .SH SEE ALSO
-.BR inotify (7),
-.BR kqueue (2)
+.BR inotify (7)
 .SH AUTHORS
 Eric Radman <ericshane@eradman.com> (original C implementation)
 .SH LICENSE

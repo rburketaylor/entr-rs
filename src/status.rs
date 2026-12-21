@@ -20,7 +20,7 @@ impl StatusFilter {
         create_default_script(&script_path)?;
 
         // Build awk command
-        let mut cmd = Command::new("/usr/bin/awk");
+        let mut cmd = Command::new("awk");
         cmd.arg("-F").arg("|").arg("-f").arg(&script_path);
 
         // Add safety flag
@@ -57,10 +57,8 @@ impl StatusFilter {
 
     /// Clean up the awk process
     pub fn cleanup(&mut self) {
-        // Close stdin
+        // Close stdin so awk processes remaining input and flushes output
         self.child.stdin.take();
-        // Kill the process
-        let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }

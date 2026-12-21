@@ -1,12 +1,9 @@
 ISC License
 
-Copyright (c) Eric Radman <ericshane@eradman.com>
 Copyright (c) 2026 Burke Taylor <rburketaylor@users.noreply.github.com>
+Copyright (c) Eric Radman <ericshane@eradman.com>
 
-This Rust port is a derivative work of entr by Eric Radman, licensed under
-the same ISC-style terms as the original.
-
-Permission to use, copy, modify, and distribute this software for any
+Permission to use, copy, modify, and/or distribute this software for any
 purpose with or without fee is hereby granted, provided that the above
 copyright notice and this permission notice appear in all copies.
 

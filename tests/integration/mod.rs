@@ -60,11 +60,12 @@ fn test_help_flag() {
         .output()
         .expect("Failed to run entr");
 
-    assert!(!output.status.success());
+    assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("summary"));
     assert!(stdout.contains("-a"));
     assert!(stdout.contains("-r"));
+    assert!(stdout.contains("-h"));
 }
 
 #[test]
@@ -167,7 +168,7 @@ fn test_noninteractive_mode() {
 
     let input = format!("{}\n", file.display());
     // -n is noninteractive, -z is oneshot (exit after first run)
-    let output = run_entr(&input, &["-z", "cat", "/_"]);
+    let output = run_entr(&input, &["-n", "-z", "cat", "/_"]);
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("noninteractive"));
@@ -181,16 +182,13 @@ fn test_postpone_mode() {
 
     let input = format!("{}\n", file.display());
     // With -p, the command should NOT execute immediately
-    // We test by using a short timeout and checking that nothing was output
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_entr"));
-    cmd.args(["-p", "-n", "cat", "/_"]);
-
-    let mut child = cmd
+    cmd.args(["-p", "-n", "cat", "/_"])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("Failed to spawn entr");
+        .stderr(std::process::Stdio::piped());
+
+    let mut child = cmd.spawn().expect("Failed to spawn entr");
 
     // Send input and close stdin
     if let Some(mut stdin) = child.stdin.take() {
@@ -202,10 +200,14 @@ fn test_postpone_mode() {
     // Kill after short delay (shouldn't have executed yet)
     std::thread::sleep(std::time::Duration::from_millis(200));
     let _ = child.kill();
-    let _ = child.wait();
+    let output = child.wait_with_output().expect("Failed to collect output");
 
     // In postpone mode, stdout should be empty since we haven't modified the file
-    // We can't easily test this without proper process management, so we just verify it doesn't crash
+    assert!(
+        output.stdout.is_empty(),
+        "postpone mode should not execute before an event, got: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
 }
 
 #[test]

@@ -64,7 +64,7 @@ impl NotifyFileWatcher {
             },
             notify::Config::default(),
         )
-        .map_err(|e| EntrError::KqueueFailed(e.to_string()))?;
+        .map_err(|e| EntrError::WatcherInitFailed(e.to_string()))?;
 
         Ok(Self {
             watcher,
@@ -104,40 +104,34 @@ impl FileWatcher for NotifyFileWatcher {
         let deadline = timeout.map(|t| Instant::now() + t);
 
         loop {
-            match self.rx.try_recv() {
+            let result = match deadline {
+                Some(d) => {
+                    let now = Instant::now();
+                    if now >= d {
+                        break;
+                    }
+                    self.rx.recv_timeout(d - now)
+                }
+                None => self
+                    .rx
+                    .recv()
+                    .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+            };
+
+            match result {
                 Ok(Ok(event)) => {
-                    let file_events = convert_event(&event);
-                    events.extend(file_events);
+                    events.extend(convert_event(&event));
+                    // Drain any events already queued, then return promptly.
+                    while let Ok(Ok(event)) = self.rx.try_recv() {
+                        events.extend(convert_event(&event));
+                    }
+                    break;
                 }
                 Ok(Err(e)) => {
                     log::warn!("Watch error: {}", e);
                 }
-                Err(mpsc::TryRecvError::Empty) => {
-                    if let Some(deadline) = deadline {
-                        if Instant::now() >= deadline {
-                            break;
-                        }
-                        std::thread::sleep(Duration::from_millis(1));
-                    } else if !events.is_empty() {
-                        break;
-                    } else {
-                        // Blocking wait for first event
-                        match self.rx.recv() {
-                            Ok(Ok(event)) => {
-                                let file_events = convert_event(&event);
-                                events.extend(file_events);
-                                break;
-                            }
-                            Ok(Err(e)) => {
-                                log::warn!("Watch error: {}", e);
-                            }
-                            Err(_) => break,
-                        }
-                    }
-                }
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    break;
-                }
+                Err(mpsc::RecvTimeoutError::Timeout) => break,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
 

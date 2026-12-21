@@ -4,12 +4,12 @@ A Rust implementation of [entr](https://eradman.com/entrproject/), the Event Not
 
 ## Overview
 
-`entr` runs an arbitrary command whenever files change on disk. It uses kernel-level file system notifications (inotify on Linux, kqueue on macOS/BSD) for instant response without polling.
+`entr` runs an arbitrary command whenever files change on disk. It uses kernel-level file system notifications via the `notify` crate (inotify on Linux, FSEvents on macOS) for responsive change detection.
 
 ## Installation
 
 ```bash
-cargo install entr-rs
+cargo install --git https://github.com/rburketaylor/entr-rs.git
 ```
 
 Or build from source:
@@ -19,6 +19,9 @@ git clone https://github.com/rburketaylor/entr-rs.git
 cd entr-rs
 cargo build --release
 ```
+
+The crate is not published on crates.io; install from the Git repository
+or build from source.
 
 ## Usage
 
@@ -46,6 +49,7 @@ ls *.go | entr -r go run .
 | `-a` | Do not consolidate events |
 | `-c` | Clear screen before execution (use `-cc` to also clear scrollback) |
 | `-d` | Track files added or removed from directories (use `-dd` to include hidden files) |
+| `-h` | Print option summary and exit |
 | `-n` | Non-interactive mode (no TTY required) |
 | `-p` | Wait for first event before executing |
 | `-r` | Restart mode (kill and restart on change) |
@@ -65,7 +69,7 @@ ls *.go | entr -r go run .
 
 ## `/_` Substitution
 
-The first occurrence of `/_` in the command arguments is replaced with the absolute path of the first file that triggered an event (the "leading edge").
+The first occurrence of `/_` in the command arguments is replaced with the path of the first file that triggered an event (the "leading edge"), exactly as that path was supplied to `entr`.
 
 ```bash
 # Run specific test when test file changes
@@ -74,10 +78,15 @@ echo tests/*.rs | entr cargo test --test /_
 
 ## Keyboard Commands
 
-In interactive mode (default):
+In interactive mode (default, unless `-n` is given), keys are read from the
+controlling terminal (`/dev/tty`), so keyboard control works even when the
+file list is piped on stdin:
 
 - **Space**: Trigger immediate execution
 - **q**: Quit
+
+If no controlling terminal is available, use `-n`. `-h` prints the option
+summary and exits with status 0.
 
 ## Exit Codes
 
@@ -92,16 +101,18 @@ In interactive mode (default):
 
 This Rust implementation aims for full compatibility with entr v5.8, with the following improvements:
 
-- **Cross-platform**: Uses the `notify` crate for file watching, eliminating platform-specific code
+- **Cross-platform**: Uses the `notify` crate for file watching (inotify on Linux, FSEvents on macOS), eliminating platform-specific code
 - **Memory safety**: Rust's ownership system prevents memory-related bugs
 - **Better error handling**: Uses `Result<T, E>` instead of `err()`/`errx()`
 - **Modern build system**: Uses Cargo instead of platform-specific Makefiles
 
 ## License
 
-ISC License
+ISC License. This is a derivative work of the original `entr` by Eric Radman,
+licensed under the same ISC terms; both copyright notices are retained in
+`LICENSE`.
 
 ## Credits
 
 - Original `entr` by Eric Radman
-- Rust implementation using [notify](https://crates.io/crates/notify), [signal-hook](https://crates.io/crates/signal-hook), and [crossterm](https://crates.io/crates/crossterm)
+- Rust implementation using [notify](https://crates.io/crates/notify) and [signal-hook](https://crates.io/crates/signal-hook)
